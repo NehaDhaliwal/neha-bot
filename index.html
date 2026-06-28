@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Chat with Neha Dhaliwal - AI Assistant</title>
+<title>AI Profile Assistant</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -80,11 +80,12 @@
 </head>
 <body>
 
+<!-- UI labels and personal details are loaded from the server -->
 <div class="header">
-  <div class="avatar">ND</div>
+  <div class="avatar" id="avatar">AI</div>
   <div class="header-info">
-    <div class="header-name">Neha Dhaliwal</div>
-    <div class="header-title">Senior Data Scientist · Applied AI, GenAI &amp; Machine Learning</div>
+    <div class="header-name" id="header-name">Loading...</div>
+    <div class="header-title" id="header-title"></div>
   </div>
   <div class="header-badge"><div class="badge-dot"></div>AI Assistant</div>
 </div>
@@ -101,71 +102,29 @@
 <div class="suggestions" id="suggestions"></div>
 
 <div class="cta-banner" id="cta-banner">
-  <div class="cta-text"><strong>Want to go deeper?</strong> Book a free 1:1 mentoring session with Neha on ADPList.</div>
-  <a class="cta-link" href="https://adplist.org/invite/980026" target="_blank">Book a session</a>
+  <div class="cta-text" id="cta-text"><strong>Want to connect?</strong> Book a session.</div>
+  <a class="cta-link" id="cta-link" href="#" target="_blank">Book a session</a>
   <span class="cta-close" onclick="document.getElementById('cta-banner').classList.remove('show')">x</span>
 </div>
 
 <div class="input-area">
   <div class="input-row">
-    <textarea id="user-input" rows="1" placeholder="Ask me anything about Neha..." maxlength="500"></textarea>
+    <textarea id="user-input" rows="1" placeholder="Ask a question..." maxlength="500"></textarea>
     <div class="input-actions">
-      <button class="icon-btn" id="mic-btn" onclick="toggleVoice()" title="Speak your question">mic</button>
-      <button id="send-btn" onclick="sendMessage()">send</button>
+      <button class="icon-btn" id="mic-btn" onclick="toggleVoice()" title="Speak your question">&#127908;</button>
+      <button id="send-btn" onclick="sendMessage()">&#10148;</button>
     </div>
   </div>
   <div class="input-footer">
-    <span class="input-hint">Powered by Cloudflare AI - Answers based on Neha's profile</span>
-    <button class="share-btn" onclick="shareConversation()">Copy conversation</button>
+    <span class="input-hint">Powered by Cloudflare AI</span>
+    <button class="share-btn" onclick="shareConversation()">&#128203; Copy conversation</button>
   </div>
 </div>
 
 <div class="toast" id="toast">Conversation copied!</div>
 
 <script>
-var intentConfig = {
-  general: {
-    suffix: "Respond in a warm, professional tone suitable for any visitor.",
-    greeting: "Hi! I am Neha's AI assistant. Ask me anything about her background, experience, or skills.",
-    suggestions: [
-      "Give me a quick summary of Neha's background",
-      "What industries has Neha worked in?",
-      "What makes Neha's profile unique?",
-      "Is Neha open to new opportunities?"
-    ]
-  },
-  recruiter: {
-    suffix: "The visitor is a recruiter. Focus on measurable achievements, technical depth, seniority, and role fit.",
-    greeting: "Hi! I can help you learn about Neha's experience, technical skills, and achievements. What would you like to know?",
-    suggestions: [
-      "What are Neha's strongest technical skills?",
-      "What roles is Neha targeting right now?",
-      "Summarise her ML and GenAI experience",
-      "What were her biggest achievements at Amgen?"
-    ]
-  },
-  mentee: {
-    suffix: "The visitor is a mentee or learner. Focus on Neha's mentoring experience and how to book a session.",
-    greeting: "Hi! I am here to tell you about Neha's mentoring experience and how she can help you grow. What are you looking to learn?",
-    suggestions: [
-      "What topics does Neha mentor on?",
-      "How long has she been mentoring?",
-      "How do I book a session with Neha?",
-      "Can she help someone transitioning into data science?"
-    ]
-  },
-  collaborator: {
-    suffix: "The visitor is a potential collaborator. Focus on Neha's expertise, community involvement, and work style.",
-    greeting: "Hi! I can tell you about Neha's expertise and the kind of collaborative work she is excited about. What is on your mind?",
-    suggestions: [
-      "What GenAI problems is Neha interested in?",
-      "What communities is Neha active in?",
-      "Has she worked on any research or publications?",
-      "What kind of collaborations would interest her?"
-    ]
-  }
-};
-
+var CONFIG = null;
 var intent = "general";
 var messages = [];
 var exchangeCount = 0;
@@ -173,13 +132,34 @@ var ctaShown = false;
 var recognition = null;
 var isRecording = false;
 
+// Load config from server — no personal details in this file
+function loadConfig() {
+  fetch("https://neha-bot.nehadhaliwal.workers.dev/config")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      CONFIG = data;
+      document.getElementById("avatar").textContent = data.initials;
+      document.getElementById("header-name").textContent = data.name;
+      document.getElementById("header-title").textContent = data.title;
+      document.getElementById("cta-link").href = data.bookingUrl;
+      document.getElementById("cta-text").innerHTML = "<strong>" + data.ctaHeading + "</strong> " + data.ctaSubtext;
+      document.getElementById("user-input").placeholder = data.placeholder;
+      renderSuggestions();
+      showGreeting();
+    })
+    .catch(function() {
+      document.getElementById("header-name").textContent = "AI Assistant";
+      showGreeting();
+    });
+}
+
 function addMessage(role, text) {
   var chat = document.getElementById("chat");
   var div = document.createElement("div");
   div.className = "msg " + role;
-  var avatarText = role === "bot" ? "ND" : "You";
+  var initials = CONFIG ? (role === "bot" ? CONFIG.initials : "You") : (role === "bot" ? "AI" : "You");
   var safeText = text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>");
-  div.innerHTML = "<div class='msg-avatar'>" + avatarText + "</div><div class='msg-bubble'>" + safeText + "</div>";
+  div.innerHTML = "<div class='msg-avatar'>" + initials + "</div><div class='msg-bubble'>" + safeText + "</div>";
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -187,11 +167,10 @@ function addMessage(role, text) {
 function showTyping() {
   var chat = document.getElementById("chat");
   var div = document.createElement("div");
-  div.className = "msg bot";
-  div.id = "typing-indicator";
-  div.innerHTML = "<div class='msg-avatar'>ND</div><div class='msg-bubble'><div class='typing'><span></span><span></span><span></span></div></div>";
-  chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
+  div.className = "msg bot"; div.id = "typing-indicator";
+  var initials = CONFIG ? CONFIG.initials : "AI";
+  div.innerHTML = "<div class='msg-avatar'>" + initials + "</div><div class='msg-bubble'><div class='typing'><span></span><span></span><span></span></div></div>";
+  chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
 }
 
 function removeTyping() {
@@ -203,8 +182,7 @@ function sendMessage(overrideText) {
   var input = document.getElementById("user-input");
   var text = (overrideText || input.value).trim();
   if (!text) return;
-  input.value = "";
-  input.style.height = "auto";
+  input.value = ""; input.style.height = "auto";
   document.getElementById("suggestions").style.display = "none";
   addMessage("user", text);
   messages.push({ role: "user", content: text });
@@ -214,39 +192,21 @@ function sendMessage(overrideText) {
   fetch("https://neha-bot.nehadhaliwal.workers.dev/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages: messages, intentSuffix: intentConfig[intent].suffix })
+    body: JSON.stringify({ messages: messages, intent: intent })
   })
-  .then(function(response) {
-    return response.json().then(function(data) {
-      return { ok: response.ok, data: data };
-    });
-  })
+  .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
   .then(function(result) {
     removeTyping();
-    if (!result.ok) {
-      addMessage("bot", "I am having trouble responding right now. Please try again.");
-      return;
-    }
+    if (!result.ok) { addMessage("bot", "I am having trouble responding. Please try again."); return; }
     var reply = result.data && result.data.content && result.data.content[0] && result.data.content[0].text;
-    if (!reply) {
-      addMessage("bot", "I could not generate a response. Please try again.");
-      return;
-    }
+    if (!reply) { addMessage("bot", "I could not generate a response. Please try again."); return; }
     addMessage("bot", reply);
     messages.push({ role: "assistant", content: reply });
     exchangeCount++;
-    if (exchangeCount >= 2 && !ctaShown) {
-      ctaShown = true;
-      document.getElementById("cta-banner").classList.add("show");
-    }
+    if (exchangeCount >= 2 && !ctaShown) { ctaShown = true; document.getElementById("cta-banner").classList.add("show"); }
   })
-  .catch(function(err) {
-    removeTyping();
-    addMessage("bot", "Something went wrong. Please try again.");
-  })
-  .finally(function() {
-    document.getElementById("send-btn").disabled = false;
-  });
+  .catch(function() { removeTyping(); addMessage("bot", "Something went wrong. Please try again."); })
+  .finally(function() { document.getElementById("send-btn").disabled = false; });
 }
 
 function setIntent(btn) {
@@ -254,48 +214,37 @@ function setIntent(btn) {
   for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
   btn.classList.add("active");
   intent = btn.getAttribute("data-intent");
-  messages = [];
-  exchangeCount = 0;
-  ctaShown = false;
+  messages = []; exchangeCount = 0; ctaShown = false;
   document.getElementById("cta-banner").classList.remove("show");
   document.getElementById("chat").innerHTML = "";
   document.getElementById("suggestions").style.display = "";
-  renderSuggestions();
-  showGreeting();
+  renderSuggestions(); showGreeting();
 }
 
 function renderSuggestions() {
+  if (!CONFIG) return;
+  var suggs = CONFIG.suggestions[intent] || CONFIG.suggestions["general"];
   var container = document.getElementById("suggestions");
   var html = "";
-  var suggs = intentConfig[intent].suggestions;
   for (var i = 0; i < suggs.length; i++) {
-    html += "<button class='suggestion-btn' onclick=\"sendMessage('" + suggs[i].replace(/'/g, "\\'") + "')\">&#x2197; " + suggs[i] + "</button>";
+    html += "<button class='suggestion-btn' onclick=\"sendMessage('" + suggs[i].replace(/'/g,"\\'") + "')\">&#x2197; " + suggs[i] + "</button>";
   }
   container.innerHTML = html;
 }
 
 function showGreeting() {
-  addMessage("bot", intentConfig[intent].greeting);
+  var greeting = CONFIG ? (CONFIG.greetings[intent] || CONFIG.greetings["general"]) : "Hi! Ask me anything.";
+  addMessage("bot", greeting);
 }
 
 function toggleVoice() {
-  if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
-    alert("Voice input not supported in this browser. Try Chrome.");
-    return;
-  }
+  if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) { alert("Voice input not supported. Try Chrome."); return; }
   if (isRecording) { if (recognition) recognition.stop(); return; }
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  recognition = new SR();
-  recognition.lang = navigator.language || "en-US";
-  recognition.interimResults = false;
+  recognition = new SR(); recognition.lang = navigator.language || "en-US"; recognition.interimResults = false;
   recognition.onstart = function() { isRecording = true; document.getElementById("mic-btn").classList.add("recording"); };
   recognition.onresult = function(e) { document.getElementById("user-input").value = e.results[0][0].transcript; };
-  recognition.onend = function() {
-    isRecording = false;
-    document.getElementById("mic-btn").classList.remove("recording");
-    var val = document.getElementById("user-input").value.trim();
-    if (val) sendMessage();
-  };
+  recognition.onend = function() { isRecording = false; document.getElementById("mic-btn").classList.remove("recording"); var v = document.getElementById("user-input").value.trim(); if (v) sendMessage(); };
   recognition.onerror = function() { isRecording = false; document.getElementById("mic-btn").classList.remove("recording"); };
   recognition.start();
 }
@@ -304,27 +253,18 @@ function shareConversation() {
   if (!messages.length) return;
   var text = "";
   for (var i = 0; i < messages.length; i++) {
-    text += (messages[i].role === "user" ? "Visitor" : "Neha's AI") + ": " + messages[i].content + "\n\n";
+    text += (messages[i].role === "user" ? "Visitor" : "AI") + ": " + messages[i].content + "\n\n";
   }
-  var full = "Chat with Neha Dhaliwal\n" + "---\n\n" + text + "\nBook a session: https://adplist.org/invite/980026";
-  navigator.clipboard.writeText(full).then(function() {
-    var toast = document.getElementById("toast");
-    toast.classList.add("show");
-    setTimeout(function() { toast.classList.remove("show"); }, 2500);
+  var bookingUrl = CONFIG ? CONFIG.bookingUrl : "";
+  navigator.clipboard.writeText(text + (bookingUrl ? "\nBook a session: " + bookingUrl : "")).then(function() {
+    var toast = document.getElementById("toast"); toast.classList.add("show"); setTimeout(function() { toast.classList.remove("show"); }, 2500);
   });
 }
 
-document.getElementById("user-input").addEventListener("input", function() {
-  this.style.height = "auto";
-  this.style.height = Math.min(this.scrollHeight, 120) + "px";
-});
+document.getElementById("user-input").addEventListener("input", function() { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight,120)+"px"; });
+document.getElementById("user-input").addEventListener("keydown", function(e) { if (e.key==="Enter"&&!e.shiftKey) { e.preventDefault(); sendMessage(); } });
 
-document.getElementById("user-input").addEventListener("keydown", function(e) {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-});
-
-renderSuggestions();
-showGreeting();
+loadConfig();
 </script>
 </body>
 </html>
