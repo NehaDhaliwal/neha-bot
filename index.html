@@ -211,7 +211,7 @@ function sendMessage(overrideText) {
   showTyping();
   document.getElementById("send-btn").disabled = true;
 
-  fetch("/chat", {
+  fetch("https://neha-bot.nehadhaliwal.workers.dev/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: messages, intentSuffix: intentConfig[intent].suffix })
